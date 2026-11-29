@@ -48,10 +48,8 @@ void setup()
       delay(10);
   }
 
-  ESP32PWM::allocateTimer(0);
   turnoutServo.setPeriodHertz(50);
-  int ch = turnoutServo.attach(servoPin, 500, 2400);
-  Serial.printf("Servo attach channel: %d\n", ch);
+  turnoutServo.attach(servoPin, 1000, 2000);
 
   // Start in the middle
   moveServo(90);
