@@ -8,13 +8,13 @@
 TMAG5273 sensor; // Initialize hall-effect sensor
 uint8_t i2cAddress = TMAG5273_I2C_ADDRESS_INITIAL;
 
-int sensor_readings[30];     // array to store the readings
-float magX, magY, magZ;      // variables to store the magnetic field values
-float x, y, z;               // test stuff
-const float threshold = 0.6; // high pass filter
-const int train1 = 1;        // threshold for train 1
-const int train2 = 2;        // threshold for train 2
-const int train3 = 3;        // threshold for train 3
+int sensor_readings[30];   // array to store the readings
+float magX, magY, magZ;    // variables to store the magnetic field values
+float x, y, z;             // test stuff
+const float threshold = 1; // high pass filter
+const int train1 = 1;      // threshold for train 1
+const int train2 = 2;      // threshold for train 2
+const int train3 = 3;      // threshold for train 3
 int a = 0;
 
 // Servo signal connected to XIAO D0
@@ -36,6 +36,7 @@ const int RIGHT_POSITION = 115;
 }*/
 
 void high_pass_filter();
+void testbench();
 
 void setup()
 {
@@ -69,14 +70,16 @@ void loop()
   magY = sensor.getYData();
   magZ = sensor.getZData();
 
-  // high_pass_filter();
+  //high_pass_filter();
+
+  testbench();
 
   Serial.printf("X: %.3fmT  ", magX);
   Serial.printf("Y: %.3fmT  ", magY);
   Serial.printf("Z: %.3fmT  ", magZ);
 
   Serial.printf("If train 1 X: %.3fmT ", x);
-  Serial.printf("If train 1 Y: %.3fmT  ", y);
+  Serial.printf("If train 1 Y: %.3fmT ", y);
   Serial.printf("If train 1 Z: %.3fmT \n", z);
 
   // moveServo(LEFT_POSITION);
@@ -115,7 +118,7 @@ void loop()
     delay(5000);
     a = 0;
   }*/
-  delay(500);
+  delay(100);
 }
 
 /*void high_pass_filter()
@@ -133,3 +136,19 @@ void loop()
     magZ = 0;
   }
 }*/
+
+void testbench()
+{
+  if (magX < -1 && magZ > 1)
+  {
+    x = magX;
+  }
+  if (magY < -1 && magZ > 1)
+  {
+    y = magY;
+  }
+  if (magZ < -1 && magZ > 1)
+  {
+    z = magZ;
+  }
+}
