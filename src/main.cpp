@@ -59,7 +59,7 @@ void loop()
   magY = sensor.getYData();
   magZ = sensor.getZData();
 
-  high_pass_filter();
+  // high_pass_filter();
 
   Serial.printf("X: %.3fmT  ", magX);
   Serial.printf("Y: %.3fmT  ", magY);
@@ -108,7 +108,7 @@ void loop()
   delay(500);
 }
 
-void high_pass_filter()
+/*void high_pass_filter()
 {
   if (magX < threshold)
   {
@@ -122,4 +122,4 @@ void high_pass_filter()
   {
     magZ = 0;
   }
-}
+}*/
