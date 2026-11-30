@@ -8,13 +8,13 @@
 TMAG5273 sensor; // Initialize hall-effect sensor
 uint8_t i2cAddress = TMAG5273_I2C_ADDRESS_INITIAL;
 
-int sensor_readings[30];   // array to store the readings
-float magX, magY, magZ;    // variables to store the magnetic field values
-float x, y, z;             // test stuff
-const int threshold = 0.6; // high pass filter
-const int train1 = 1;      // threshold for train 1
-const int train2 = 2;      // threshold for train 2
-const int train3 = 3;      // threshold for train 3
+int sensor_readings[30];     // array to store the readings
+float magX, magY, magZ;      // variables to store the magnetic field values
+float x, y, z;               // test stuff
+const float threshold = 0.6; // high pass filter
+const int train1 = 1;        // threshold for train 1
+const int train2 = 2;        // threshold for train 2
+const int train3 = 3;        // threshold for train 3
 int a = 0;
 
 // Servo signal connected to XIAO D0
@@ -44,6 +44,16 @@ void setup()
   while (!Serial)
   {
     delay(10);
+  }
+  if (sensor.begin(i2cAddress, Wire) == 1)
+  {
+    Serial.println("TMAG5273 initialized!");
+  }
+  else
+  {
+    Serial.println("Failed to find TMAG5273! Check wiring.");
+    while (1)
+      delay(10);
   }
 
   // turnoutServo.setPeriodHertz(50);
