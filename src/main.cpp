@@ -1,6 +1,7 @@
 #include "SparkFun_TMAG5273_Arduino_Library.h" // Used to send and recieve specific information from our sensor
 #include <Wire.h>
 #include <ESP32Servo.h>
+#include "TCA9548A.h"
 
 #define SDA_PIN 11
 #define SCL_PIN 10
@@ -8,13 +9,13 @@
 TMAG5273 sensor; // Initialize hall-effect sensor
 uint8_t i2cAddress = TMAG5273_I2C_ADDRESS_INITIAL;
 
-int sensor_readings[30];   // array to store the readings
-float magX, magY, magZ;    // variables to store the magnetic field values
-float x, y, z;             // test stuff
-const float threshold = 1; // high pass filter
-const int train1 = 1;      // threshold for train 1
-const int train2 = 2;      // threshold for train 2
-const int train3 = 3;      // threshold for train 3
+int sensor_readings[30]; // array to store the readings
+float magX, magY, magZ;  // variables to store the magnetic field values
+float x, y, z;           // test stuff
+float threshold = 1;     // high pass filter
+int train1 = 1;          // threshold for train 1
+int train2 = 2;          // threshold for train 2
+int train3 = 3;          // threshold for train 3
 int a = 0;
 
 // Servo signal connected to XIAO D0
@@ -70,9 +71,17 @@ void loop()
   magY = sensor.getYData();
   magZ = sensor.getZData();
 
-  //high_pass_filter();
+  if (magZ > 1)
+  {
+    x = magX;
+    y = magY;
+    z = magZ;
+    Serial.println("Train 1 detected");
+  }
 
-  testbench();
+  // high_pass_filter();
+
+  // testbench();
 
   Serial.printf("X: %.3fmT  ", magX);
   Serial.printf("Y: %.3fmT  ", magY);
@@ -81,11 +90,6 @@ void loop()
   Serial.printf("If train 1 X: %.3fmT ", x);
   Serial.printf("If train 1 Y: %.3fmT ", y);
   Serial.printf("If train 1 Z: %.3fmT \n", z);
-
-  // moveServo(LEFT_POSITION);
-  // delay(1000);
-  // moveServo(RIGHT_POSITION);
-  // delay(1000);
 
   /*if (a == 0)
   {
