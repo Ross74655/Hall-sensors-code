@@ -71,12 +71,19 @@ void loop()
   magY = sensor.getYData();
   magZ = sensor.getZData();
 
-  if (magZ > 1)
+  if (magX > 2 && magY > 2 && magZ > 2)
   {
     x = magX;
     y = magY;
     z = magZ;
-    Serial.println("Train 1 detected");
+  }
+
+  if (magZ > 2)
+  {
+    x = magX;
+    y = magY;
+    z = magZ;
+    a++;
   }
 
   // high_pass_filter();
@@ -87,9 +94,10 @@ void loop()
   Serial.printf("Y: %.3fmT  ", magY);
   Serial.printf("Z: %.3fmT  ", magZ);
 
-  Serial.printf("If train 1 X: %.3fmT ", x);
-  Serial.printf("If train 1 Y: %.3fmT ", y);
-  Serial.printf("If train 1 Z: %.3fmT \n", z);
+  Serial.printf("x: %.3fmT  ", x);
+  Serial.printf("y: %.3fmT  ", y);
+  Serial.printf("z: %.3fmT  ", z);
+  Serial.printf("Number of train detected: %d\n", a);
 
   /*if (a == 0)
   {
@@ -122,7 +130,7 @@ void loop()
     delay(5000);
     a = 0;
   }*/
-  delay(100);
+  delay(10);
 }
 
 /*void high_pass_filter()
