@@ -6,21 +6,20 @@
 #include <PubSubClient.h>
 #include <stdio.h>
 
-
-
 #define SDA_PIN 11
 #define SCL_PIN 10
 
 // ---------------------------MQTT-------------------------------------
 constexpr int SENSOR_ADDR = 2;
+constexpr char SENSORID[] = "S1";
+
 constexpr char MQTT_FEEDBACK_TOPIC[] = "rocrail/service/field";
 constexpr bool MQTT_COMMANDS_ENABLED = true;
 constexpr char MQTT_HOST[] = "TrainServer";
 constexpr uint16_t MQTT_PORT = 1883;
 constexpr char MQTT_COMMAND_TOPIC[] = "rocrail/service/command";
-constexpr unsigned long SENSOR_STATE_CYCLE_MS = 10000UL;
-constexpr unsigned long SENSOR_STATE_ACTIVE_MS = 5000UL;
-constexpr char SENSORID[] = "S1";
+constexpr unsigned long SENSOR_STATE_CYCLE_MS = 10000UL; // tbr
+constexpr unsigned long SENSOR_STATE_ACTIVE_MS = 5000UL; // tbr
 
 WiFiClient mqttWifiClient;
 PubSubClient mqtt(mqttWifiClient);
@@ -31,7 +30,6 @@ unsigned long lastMqttTry = 0;
 TMAG5273 sensor; // Initialize hall-effect sensor
 uint8_t i2cAddress = TMAG5273_I2C_ADDRESS_INITIAL;
 
-
 bool sensorStateReported = false;
 bool lastReportedSensorState = false;
 unsigned long sensorTestStartMs = 0;
@@ -39,11 +37,14 @@ unsigned long sensorTestStartMs = 0;
 int sensor_readings[30]; // array to store the readings
 float magX, magY, magZ;  // variables to store the magnetic field values
 float x, y, z;           // test stuff
-float threshold = 1;     // high pass filter
-int train1 = 1;          // threshold for train 1
-int train2 = 2;          // threshold for train 2
-int train3 = 3;          // threshold for train 3
+float threshold = 0.6;   // high pass filter
+int train1_t = 1;        // threshold for train 1
+int train2_t = 2;        // threshold for train 2
+int train3_t = 3;        // threshold for train 3
 int a = 0;
+int flag = 0; // flag to indicate if a train has been detected
+float z_values[10];
+int train1, train2, train3;
 
 // Servo signal connected to XIAO D0
 const int servoPin = 16;
@@ -65,146 +66,139 @@ const int RIGHT_POSITION = 115;
 
 void high_pass_filter();
 void testbench();
+void coupling_filter();
 
 // -------------------------------MQTT START------------------------------------------
 
 void InitWifi()
 {
-  constexpr const char* ssid = "OpenWrt";
-  constexpr const char* password = "ItJustWorks";
+  constexpr const char *ssid = "OpenWrt";
+  constexpr const char *password = "ItJustWorks";
 
-    Serial.println("Starting Wifi...");
+  Serial.println("Starting Wifi...");
 
-    int networks = WiFi.scanNetworks();
+  int networks = WiFi.scanNetworks();
 
-    Serial.println(networks);
-    for (int i = 0; i < networks; i++) 
-    {
-        Serial.println(WiFi.SSID(i));
-    }
-    WiFi.setHostname("trains");
-    WiFi.begin(ssid, password);
+  Serial.println(networks);
+  for (int i = 0; i < networks; i++)
+  {
+    Serial.println(WiFi.SSID(i));
+  }
+  WiFi.setHostname("trains");
+  WiFi.begin(ssid, password);
 
-    
-    unsigned long startTime = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - startTime < 10000)
-    {
-        delay(500);
-        Serial.print(".");
-    }
-    if (WiFi.status() == WL_CONNECTED)
-    {
-      Serial.println("WiFi connected!");
-    }
-    else
-    {
-        Serial.println("WiFi connection timeout!");
-    }
-
+  unsigned long startTime = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - startTime < 10000)
+  {
+    delay(500);
+    Serial.print(".");
+  }
+  if (WiFi.status() == WL_CONNECTED)
+  {
+    Serial.println("WiFi connected!");
+  }
+  else
+  {
+    Serial.println("WiFi connection timeout!");
+  }
 }
 
-String getMqttAttribute(const String& xml, const char* name)
+String getMqttAttribute(const String &xml, const char *name)
 {
-    const String key = String(" ") + name + "=";
-    int start = xml.indexOf(key);
-    if (start < 0)
-    {
-        return "";
-    }
+  const String key = String(" ") + name + "=";
+  int start = xml.indexOf(key);
+  if (start < 0)
+  {
+    return "";
+  }
 
-    start += key.length();
-    const char quote = xml.charAt(start);
-    if (quote != '"' && quote != '\'')
-    {
-        return "";
-    }
+  start += key.length();
+  const char quote = xml.charAt(start);
+  if (quote != '"' && quote != '\'')
+  {
+    return "";
+  }
 
-    const int end = xml.indexOf(quote, start + 1);
-    return end < 0 ? "" : xml.substring(start + 1, end);
+  const int end = xml.indexOf(quote, start + 1);
+  return end < 0 ? "" : xml.substring(start + 1, end);
 }
 
-void onMqttMessage(char* topic, byte* payload, unsigned int length)
+void onMqttMessage(char *topic, byte *payload, unsigned int length)
 {
-    if (!MQTT_COMMANDS_ENABLED)
-    {
-        return;
-    }
+  if (!MQTT_COMMANDS_ENABLED)
+  {
+    return;
+  }
 
-    String message;
-    message.reserve(length + 1);
-    for (unsigned int i = 0; i < length; ++i)
-    {
-        message += static_cast<char>(payload[i]);
-    }
-    message.trim();
-
-
-
-    
+  String message;
+  message.reserve(length + 1);
+  for (unsigned int i = 0; i < length; ++i)
+  {
+    message += static_cast<char>(payload[i]);
+  }
+  message.trim();
 }
 
 void publishSensorState(bool state)
 {
-    if (!mqtt.connected() || (sensorStateReported && state == lastReportedSensorState))
-    {
-        return;
-    }
+  if (!mqtt.connected() || (sensorStateReported && state == lastReportedSensorState))
+  {
+    return;
+  }
 
-    char message[64];
-    snprintf(message, sizeof(message), "<fb iid=\"%s\" addr=\"%d\" state=\"%s\"/>", SENSORID, SENSOR_ADDR, state ? "true" : "false");
-    if (!mqtt.publish(MQTT_FEEDBACK_TOPIC, message))
-    {
-        Serial.println("Failed to publish sensor feedback!");
-        return;
-    }
+  char message[64];
+  snprintf(message, sizeof(message), "<fb iid=\"%s\" addr=\"%d\" state=\"%s\"/>", SENSORID, SENSOR_ADDR, state ? "true" : "false");
+  if (!mqtt.publish(MQTT_FEEDBACK_TOPIC, message))
+  {
+    Serial.println("Failed to publish sensor feedback!");
+    return;
+  }
 
-    lastReportedSensorState = state;
-    sensorStateReported = true;
+  lastReportedSensorState = state;
+  sensorStateReported = true;
 }
 
 void serviceMqtt()
 {
-    if (mqtt.connected())
-    {
-        mqtt.loop();
-        return;
-    }
+  if (mqtt.connected())
+  {
+    mqtt.loop();
+    return;
+  }
 
-    if (millis() - lastMqttTry < 5000)
-    {
-        return;
-    }
-    lastMqttTry = millis();
+  if (millis() - lastMqttTry < 5000)
+  {
+    return;
+  }
+  lastMqttTry = millis();
 
-    if (WiFi.status() != WL_CONNECTED)
-    {
-        WiFi.reconnect();
-        return;
-    }
+  if (WiFi.status() != WL_CONNECTED)
+  {
+    WiFi.reconnect();
+    return;
+  }
 
-    const String clientID = "esp32-layout-" + String(static_cast<uint32_t>(ESP.getEfuseMac()), HEX);
-    Serial.printf("Connecting to MQTT %s:%u ... ", MQTT_HOST, MQTT_PORT);
+  const String clientID = "esp32-layout-" + String(static_cast<uint32_t>(ESP.getEfuseMac()), HEX);
+  Serial.printf("Connecting to MQTT %s:%u ... ", MQTT_HOST, MQTT_PORT);
 
-    if (!mqtt.connect(clientID.c_str()))
-    {
-        Serial.printf("failed, rc=%d\n", mqtt.state());
-        return;
-    }
+  if (!mqtt.connect(clientID.c_str()))
+  {
+    Serial.printf("failed, rc=%d\n", mqtt.state());
+    return;
+  }
 
-    Serial.println("connected");
-    if (MQTT_COMMANDS_ENABLED && !mqtt.subscribe(MQTT_COMMAND_TOPIC))
-    {
-        Serial.println("Failed to subscribe to Rocrail command topic!");
-    }
-    if (!mqtt.publish("trainbridge/status", "online"))
-    {
-        Serial.println("Failed to publish MQTT online status!");
-    }
+  Serial.println("connected");
+  if (MQTT_COMMANDS_ENABLED && !mqtt.subscribe(MQTT_COMMAND_TOPIC))
+  {
+    Serial.println("Failed to subscribe to Rocrail command topic!");
+  }
+  if (!mqtt.publish("trainbridge/status", "online"))
+  {
+    Serial.println("Failed to publish MQTT online status!");
+  }
 }
 
 // ------------------------------------MQTT END---------------------------------
-
-
 
 void setup()
 {
@@ -215,11 +209,9 @@ void setup()
     delay(10);
   }
 
-  mqtt.setServer(MQTT_HOST, MQTT_PORT);
-  mqtt.setCallback(onMqttMessage);
+  // mqtt.setServer(MQTT_HOST, MQTT_PORT);
+  // mqtt.setCallback(onMqttMessage);
 
-
-  /*
   if (sensor.begin(i2cAddress, Wire) == 1)
   {
     Serial.println("TMAG5273 initialized!");
@@ -230,7 +222,6 @@ void setup()
     while (1)
       delay(10);
   }
-      */
 
   InitWifi();
   sensorTestStartMs = millis();
@@ -244,43 +235,50 @@ void setup()
 
 void loop()
 {
-  
+  flag = 0; // reset the flag at the beginning of each loop iteration
+
   magX = sensor.getXData();
   magY = sensor.getYData();
   magZ = sensor.getZData();
-  
-const bool sensorState = magX > 2 && magY > 2 && magZ > 2;
 
-  if(sensorState)
-  {
-    x = magX;
-    y = magY;
-    z = magZ;
-  }
+  const bool sensorState = magZ > threshold;
 
-  if (magZ > 2)
+  if (sensorState)
   {
     x = magX;
     y = magY;
     z = magZ;
     a++;
+    if (z > 0.7 && z < 1.8 && y < 1 && x < 1) // so the sensor reads the magnets only when they are right above the sensor
+    {
+      train2++;
+    }
+    else if (z > 2 && z < 1.8 && y < 1 && x < 1)
+    {
+      train3++;
+    }
+    flag = 1; // set the flag to indicate a train has been detected
+    // z_values[a - 1] = z; // store the z value in the array
   }
+
+  coupling_filter();
 
   // high_pass_filter();
 
   // testbench();
+  Serial.printf("X: %.3fmT  ", x);
+  Serial.printf("Y: %.3fmT  ", y);
+  Serial.printf("Z: %.3fmT  ", z);
+  Serial.printf("Tr2: %d, Tr3: %d\n", train2, train3);
+  // Serial.printf("Number of trains: %d\n", a);
+  // Serial.printf("Z values %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f\n", z_values[0], z_values[1], z_values[2], z_values[3], z_values[4], z_values[5], z_values[6], z_values[7], z_values[8], z_values[9]);
 
-  Serial.printf("X: %.3fmT  ", magX);
-  Serial.printf("Y: %.3fmT  ", magY);
-  Serial.printf("Z: %.3fmT  ", magZ);
+  // serviceMqtt();
 
-  Serial.printf("x: %.3fmT  ", x);
-  Serial.printf("y: %.3fmT  ", y);
-  Serial.printf("z: %.3fmT  ", z);
-  Serial.printf("Number of train detected: %d\n", a);
-
-  serviceMqtt();
-  publishSensorState(sensorState);
+  if (sensorState != lastReportedSensorState)
+  {
+    // publishSensorState(sensorState);
+  }
 
   /*if (a == 0)
   {
@@ -313,10 +311,10 @@ const bool sensorState = magX > 2 && magY > 2 && magZ > 2;
     delay(5000);
     a = 0;
   }*/
-  delay(10);
+  delay(25);
 }
 
-/*void high_pass_filter()
+void high_pass_filter()
 {
   if (magX < threshold)
   {
@@ -330,20 +328,28 @@ const bool sensorState = magX > 2 && magY > 2 && magZ > 2;
   {
     magZ = 0;
   }
-}*/
+}
 
 void testbench()
 {
-  if (magX < -1 && magZ > 1)
+  if (magX > threshold)
   {
     x = magX;
   }
-  if (magY < -1 && magZ > 1)
+  if (magY > threshold)
   {
     y = magY;
   }
-  if (magZ < -1 && magZ > 1)
+  if (magZ > threshold)
   {
     z = magZ;
+  }
+}
+
+void coupling_filter()
+{
+  if (flag == 1)
+  {
+    delay(2000); // wait for 2 seconds to allow the train to pass
   }
 }
