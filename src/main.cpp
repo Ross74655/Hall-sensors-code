@@ -5,6 +5,7 @@
 #include <WiFi.h>
 #include <PubSubClient.h>
 #include <stdio.h>
+#include <algorithm>
 
 #define SDA_PIN 11
 #define SCL_PIN 10
@@ -41,10 +42,15 @@ float threshold = 0.6;   // high pass filter
 int train1_t = 1;        // threshold for train 1
 int train2_t = 2;        // threshold for train 2
 int train3_t = 3;        // threshold for train 3
-int a = 0;
-int flag = 0; // flag to indicate if a train has been detected
+int a = 0, b = 0, c = 0; // counters for the number of readings
+int flag = 0;            // flag to indicate if a train has been detected
 float z_values[10];
 int train1, train2, train3;
+float reading1[10];
+float reading2[10];
+float reading3[10];
+
+float maxZ_tr1, maxZ_tr2, maxZ_tr3;
 
 // Servo signal connected to XIAO D0
 const int servoPin = 16;
@@ -243,22 +249,42 @@ void loop()
 
   const bool sensorState = magZ > threshold;
 
+  Serial.printf("X: %.3fmT  ", x);
+  Serial.printf("Y: %.3fmT  ", y);
+  Serial.printf("Z: %.3fmT  ", maxZ_tr1);
+  Serial.printf("Tr1: %d, Tr2: %d, Tr3: %d\n", train1, train2, train3);
+
   if (sensorState)
   {
     x = magX;
     y = magY;
     z = magZ;
-    a++;
-    if (z > 0.7 && z < 1.8 && y < 1 && x < 1) // so the sensor reads the magnets only when they are right above the sensor
+    if (a < 10)
     {
-      train2++;
+      reading1[a] = z; // store the z value in the array
+      a++;
     }
-    else if (z > 2 && z < 1.8 && y < 1 && x < 1)
+
+    if (a == 10)
     {
-      train3++;
+      maxZ_tr1 = *std::max_element(reading1, reading1 + 10);
+
+      if (maxZ_tr1 > 5 && maxZ_tr1 < 25) // so the sensor reads the magnets only when they are right above the sensor
+      {
+        train1++;
+      }
+      else if (maxZ_tr1 > 2 && maxZ_tr1 < 5) // so the sensor reads the magnets only when they are right above the sensor
+      {
+        train2++;
+      }
+      else if (maxZ_tr1 > 25)
+      {
+        train3++;
+      }
+
+      flag = 1; // set the flag to indicate that a train has been detected
+      a = 0;
     }
-    flag = 1; // set the flag to indicate a train has been detected
-    // z_values[a - 1] = z; // store the z value in the array
   }
 
   coupling_filter();
@@ -266,10 +292,7 @@ void loop()
   // high_pass_filter();
 
   // testbench();
-  Serial.printf("X: %.3fmT  ", x);
-  Serial.printf("Y: %.3fmT  ", y);
-  Serial.printf("Z: %.3fmT  ", z);
-  Serial.printf("Tr2: %d, Tr3: %d\n", train2, train3);
+
   // Serial.printf("Number of trains: %d\n", a);
   // Serial.printf("Z values %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f\n", z_values[0], z_values[1], z_values[2], z_values[3], z_values[4], z_values[5], z_values[6], z_values[7], z_values[8], z_values[9]);
 
@@ -279,39 +302,7 @@ void loop()
   {
     // publishSensorState(sensorState);
   }
-
-  /*if (a == 0)
-  {
-    if (magZ < train1)
-    {
-      Serial.println("Train 1 detected");
-      a = 1;
-    }
-    else if (magZ > train1 && magZ < train2)
-    {
-      Serial.println("Train 2 detected");
-      a = 2;
-    }
-    else if (magZ > train2 && magZ < train3)
-    {
-      Serial.println("Train 3 detected");
-      a = 3;
-    }
-    else
-    {
-      Serial.println("No train detected");
-    }
-  }*/
-
-  /*if (a > 0)
-  {
-    Serial.printf("Train %d passed the switch 1%d\n", a, a);
-    // moveServo(LEFT_POSITION);
-    //  moveServo(RIGHT_POSITION);
-    delay(5000);
-    a = 0;
-  }*/
-  delay(25);
+  delay(10);
 }
 
 void high_pass_filter()
