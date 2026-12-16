@@ -1,3 +1,4 @@
+#include <Arduino.h>
 #include <Wire.h>
 #include "SparkFun_TMAG5273_Arduino_Library.h"
 
@@ -6,8 +7,8 @@ extern "C"
 #include "driver_pca9548a.h"
 }
 
-#define SDA_PIN 25
-#define SCL_PIN 26
+#define SDA_PIN 11
+#define SCL_PIN 10
 
 pca9548a_handle_t mux;
 TMAG5273 sensor;
@@ -51,6 +52,9 @@ void selectChannel(pca9548a_channel_t target)
 void setup()
 {
   Serial.begin(115200);
+  delay(1500); // Wait for COM6 USB CDC to reconnect after reset
+  Serial.println("ESP32-S3 Booted!");
+
   Wire.begin(SDA_PIN, SCL_PIN);
 
   // 1. Link driver functions using the macros in driver_pca9548a.h
@@ -77,25 +81,30 @@ void setup()
     while (1)
       delay(100);
   }
+  Serial.println("PCA9548A initialized!");
 
-  // 3. Initialize Sensors on Channels 2 and 3
-  selectChannel(PCA9548A_CHANNEL_2);
+  // 3. Initialize Sensors on Channels 0 and 1
+  selectChannel(PCA9548A_CHANNEL_0);
   if (sensor.begin(i2cAddress, Wire) == 1)
-    Serial.println("Channel 2 ready!");
+    Serial.println("Channel 0 ready!");
+  else
+    Serial.println("Channel 0 failed!");
 
-  selectChannel(PCA9548A_CHANNEL_3);
+  selectChannel(PCA9548A_CHANNEL_1);
   if (sensor.begin(i2cAddress, Wire) == 1)
-    Serial.println("Channel 3 ready!");
+    Serial.println("Channel 1 ready!");
+  else
+    Serial.println("Channel 1 failed!");
 }
 
 void loop()
 {
-  selectChannel(PCA9548A_CHANNEL_2);
-  z_values[2] = sensor.getZData();
+  selectChannel(PCA9548A_CHANNEL_0);
+  z_values[0] = sensor.getZData();
 
-  selectChannel(PCA9548A_CHANNEL_3);
-  z_values[3] = sensor.getZData();
+  selectChannel(PCA9548A_CHANNEL_1);
+  z_values[1] = sensor.getZData();
 
-  Serial.printf("CH2: %.3f mT | CH3: %.3f mT\n", z_values[2], z_values[3]);
+  Serial.printf("CH0: %.3f mT | CH1: %.3f mT\n", z_values[0], z_values[1]);
   delay(50);
 }
