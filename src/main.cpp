@@ -11,6 +11,7 @@
 #define SCL_PIN 10
 
 // ---------------------------MQTT-------------------------------------
+#pragma region MQTT-Variables
 constexpr int SENSOR_ADDR = 2;
 constexpr char SENSORID[] = "S1";
 
@@ -25,9 +26,10 @@ constexpr unsigned long SENSOR_STATE_ACTIVE_MS = 5000UL; // tbr
 WiFiClient mqttWifiClient;
 PubSubClient mqtt(mqttWifiClient);
 unsigned long lastMqttTry = 0;
-
+#pragma endregion
 // -----------------------------MQTT end --------------------------
 
+#pragma region Global-Variables
 TMAG5273 sensor; // Initialize hall-effect sensor
 uint8_t i2cAddress = TMAG5273_I2C_ADDRESS_INITIAL;
 
@@ -35,31 +37,39 @@ bool sensorStateReported = false;
 bool lastReportedSensorState = false;
 unsigned long sensorTestStartMs = 0;
 
-int sensor_readings[30]; // array to store the readings
-float magX, magY, magZ;  // variables to store the magnetic field values
-float x, y, z;           // test stuff
-float threshold = 0.6;   // high pass filter
-int train1_t = 1;        // threshold for train 1
-int train2_t = 2;        // threshold for train 2
-int train3_t = 3;        // threshold for train 3
-int a = 0, b = 0, c = 0; // counters for the number of readings
-int flag = 0;            // flag to indicate if a train has been detected
-float z_values[10];
-int train1, train2, train3;
-float reading1[10];
-float reading2[10];
-float reading3[10];
+int sensor_readings[30];                           // array to store the readings
+float magX, magY, magZ;                            // variables to store the magnetic field values
+float x, y, z;                                     // test stuff
+float z0, z1, z2, z3, z4, z5;                      // variables to store the magnetic field values for each channel
+float threshold = 0.6;                             // high pass filter
+int train1_t = 1;                                  // threshold for train 1
+int train2_t = 2;                                  // threshold for train 2
+int train3_t = 3;                                  // threshold for train 3
+int a = 0, a1 = 0, a2 = 0, a3 = 0, a4 = 0, a5 = 0; // counters for the number of readings
+int flag = 0;                                      // flag to indicate if a train has been detected
+float z_values[6];                                 // array to store the z values for each channel
+int train1, train2, train3;                        // Counters for each train.
+float reading0[10];                                // Array for sensor 0 readings.
+float reading1[10];                                // Array for sensor 1 readings.
+float reading2[10];                                // Array for sensor 2 readings.
+float reading3[10];                                // Array for sensor 3 readings.
+float reading4[10];                                // Array for sensor 4 readings.
+float reading5[10];                                // Array for sensor 5 readings.
 
-float maxZ_tr1, maxZ_tr2, maxZ_tr3;
+// Variables for storing maximum z values.
+float maxZ_tr0, maxZ_tr1, maxZ_tr2, maxZ_tr3, maxZ_tr4, maxZ_tr5;
 
-// Servo signal connected to XIAO D0
+// Servo signal connected to GPIO 16
 const int servoPin = 16;
+
+TCA9548A I2CMux; // Initialize I2C multiplexer
 
 Servo turnoutServo;
 
 // Starting positions - we will calibrate these
 const int LEFT_POSITION = 100;
 const int RIGHT_POSITION = 115;
+#pragma endregion
 
 /*void moveServo(int position)
 {
@@ -70,12 +80,20 @@ const int RIGHT_POSITION = 115;
   Serial.println(" degrees");
 }*/
 
+#pragma region Function-Prototypes
 void high_pass_filter();
 void testbench();
 void coupling_filter();
+void detectTrain();
+void detectTrain1();
+void detectTrain2();
+void detectTrain3();
+void detectTrain4();
+void detectTrain5();
+#pragma endregion
 
 // -------------------------------MQTT START------------------------------------------
-
+#pragma region MQTT-Functions
 void InitWifi()
 {
   constexpr const char *ssid = "OpenWrt";
@@ -203,7 +221,7 @@ void serviceMqtt()
     Serial.println("Failed to publish MQTT online status!");
   }
 }
-
+#pragma endregion
 // ------------------------------------MQTT END---------------------------------
 
 void setup()
@@ -215,19 +233,27 @@ void setup()
     delay(10);
   }
 
-  // mqtt.setServer(MQTT_HOST, MQTT_PORT);
-  // mqtt.setCallback(onMqttMessage);
+  Wire.setPins(SDA_PIN, SCL_PIN); // ESP32 users, use setPins(sda, scl) if customised, *before* passing Wire to the library (the line below).
+  I2CMux.begin(Wire);             // Wire instance is passed to the library
 
-  if (sensor.begin(i2cAddress, Wire) == 1)
+  I2CMux.closeAll(); // Set a base state which we know (also the default state on power on)
+
+  // Initialize ALL 6 channels (0 through 5)
+  for (uint8_t ch = 0; ch < 6; ch++)
   {
-    Serial.println("TMAG5273 initialized!");
+    I2CMux.closeAll();
+    I2CMux.openChannel(ch);
+
+    if (sensor.begin(i2cAddress, Wire) == 1)
+    {
+      Serial.printf("TMAG5273 on channel %u initialized!\n", ch);
+    }
+    else
+    {
+      Serial.printf("Failed to find TMAG5273 on channel %u!\n", ch);
+    }
   }
-  else
-  {
-    Serial.println("Failed to find TMAG5273! Check wiring.");
-    while (1)
-      delay(10);
-  }
+  I2CMux.closeAll();
 
   InitWifi();
   sensorTestStartMs = millis();
@@ -243,49 +269,62 @@ void loop()
 {
   flag = 0; // reset the flag at the beginning of each loop iteration
 
-  magX = sensor.getXData();
-  magY = sensor.getYData();
-  magZ = sensor.getZData();
+  // Ensure channel 0 is open before reading
+  I2CMux.closeAll();
+  I2CMux.openChannel(0);
 
-  const bool sensorState = magZ > threshold;
-
-  Serial.printf("X: %.3fmT  ", x);
-  Serial.printf("Y: %.3fmT  ", y);
-  Serial.printf("Z: %.3fmT  ", maxZ_tr1);
-  Serial.printf("Tr1: %d, Tr2: %d, Tr3: %d\n", train1, train2, train3);
-
-  if (sensorState)
+  // Loop through channels 0 to 5 and store each Z value in z_values[x]
+  for (uint8_t x = 0; x < 6; x++)
   {
-    x = magX;
-    y = magY;
-    z = magZ;
-    if (a < 10)
-    {
-      reading1[a] = z; // store the z value in the array
-      a++;
-    }
+    I2CMux.closeAll();
+    I2CMux.openChannel(x);
 
-    if (a == 10)
-    {
-      maxZ_tr1 = *std::max_element(reading1, reading1 + 10);
-
-      if (maxZ_tr1 > 5 && maxZ_tr1 < 25) // so the sensor reads the magnets only when they are right above the sensor
-      {
-        train1++;
-      }
-      else if (maxZ_tr1 > 2 && maxZ_tr1 < 5) // so the sensor reads the magnets only when they are right above the sensor
-      {
-        train2++;
-      }
-      else if (maxZ_tr1 > 25)
-      {
-        train3++;
-      }
-
-      flag = 1; // set the flag to indicate that a train has been detected
-      a = 0;
-    }
+    magX = sensor.getXData();
+    magY = sensor.getYData();
+    magZ = sensor.getZData();
+    z_values[x] = magZ; // store the z value in the array
   }
+
+  I2CMux.closeAll(); // Close all
+
+  const bool sensorState0 = (z_values[0] > threshold);
+  const bool sensorState1 = (z_values[1] > threshold);
+  const bool sensorState2 = (z_values[2] > threshold);
+  const bool sensorState3 = (z_values[3] > threshold);
+  const bool sensorState4 = (z_values[4] > threshold);
+  const bool sensorState5 = (z_values[5] > threshold);
+
+  // Serial.printf("X: %.3fmT  ", x);
+  // Serial.printf("Y: %.3fmT  ", y);
+
+#pragma region InLoop-Sensor-States
+  if (sensorState0)
+  {
+    detectTrain();
+  }
+  if (sensorState1)
+  {
+    detectTrain1();
+  }
+  if (sensorState2)
+  {
+    detectTrain2();
+  }
+  if (sensorState3)
+  {
+    detectTrain3();
+  }
+  if (sensorState4)
+  {
+    detectTrain4();
+  }
+  if (sensorState5)
+  {
+    detectTrain5();
+  }
+#pragma endregion
+
+  Serial.printf("Tr1: %d, Tr2: %d, Tr3: %d\n", train1, train2, train3);
 
   coupling_filter();
 
@@ -298,13 +337,14 @@ void loop()
 
   // serviceMqtt();
 
-  if (sensorState != lastReportedSensorState)
+  /*if (sensorState!= lastReportedSensorState)
   {
     // publishSensorState(sensorState);
-  }
+  }*/
   delay(10);
 }
 
+#pragma region Filtering-Functions
 void high_pass_filter()
 {
   if (magX < threshold)
@@ -321,6 +361,216 @@ void high_pass_filter()
   }
 }
 
+void coupling_filter()
+{
+  if (flag)
+  {
+    delay(2000); // wait for 2 seconds to allow the train to pass
+  }
+}
+#pragma endregion
+
+#pragma region Train-Detection-Functions
+void detectTrain()
+{
+  if (a < 10)
+  {
+    reading0[a] = z_values[0]; // store the z value in the array
+
+    a++;
+  }
+
+  if (a == 10)
+  {
+    maxZ_tr0 = *std::max_element(reading0, reading0 + 10);
+
+    if (maxZ_tr0 >= 5 && maxZ_tr0 < 25) // so the sensor reads the magnets only when they are right above the sensor
+    {
+      train1++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a = 0;       // reset the counter for the next train
+    }
+    else if (maxZ_tr0 < 5) // so the sensor reads the magnets only when they are right above the sensor
+    {
+      train2++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a = 0;       // reset the counter for the next train
+    }
+    else if (maxZ_tr0 >= 25)
+    {
+      train3++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a = 0;       // reset the counter for the next train
+    }
+  }
+}
+
+void detectTrain1()
+{
+  if (a1 < 10)
+  {
+    reading1[a1] = z_values[1]; // store the z value in the array
+
+    a1++;
+  }
+  if (a1 == 10)
+  {
+    maxZ_tr1 = *std::max_element(reading1, reading1 + 10);
+
+    if (maxZ_tr1 >= 5 && maxZ_tr1 < 25) // so the sensor reads the magnets only when they are right above the sensor
+    {
+      train1++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a1 = 0;      // reset the counter for the next train
+    }
+    else if (maxZ_tr1 < 5) // so the sensor reads the magnets only when they are right above the sensor
+    {
+      train2++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a1 = 0;      // reset the counter for the next train
+    }
+    else if (maxZ_tr1 >= 25)
+    {
+      train3++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a1 = 0;      // reset the counter for the next train
+    }
+  }
+}
+
+void detectTrain2()
+{
+  if (a2 < 10)
+  {
+    reading2[a2] = z_values[2]; // store the z value in the array
+
+    a2++;
+  }
+  if (a2 == 10)
+  {
+    maxZ_tr2 = *std::max_element(reading2, reading2 + 10);
+
+    if (maxZ_tr2 >= 5 && maxZ_tr2 < 25) // so the sensor reads the magnets only when they are right above the sensor
+    {
+      train1++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a2 = 0;      // reset the counter for the next train
+    }
+    else if (maxZ_tr2 < 5) // so the sensor reads the magnets only when they are right above the sensor
+    {
+      train2++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a2 = 0;      // reset the counter for the next train
+    }
+    else if (maxZ_tr2 >= 25)
+    {
+      train3++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a2 = 0;      // reset the counter for the next train
+    }
+  }
+}
+
+void detectTrain3()
+{
+  if (a3 < 10)
+  {
+    reading3[a3] = z_values[3]; // store the z value in the array
+
+    a3++;
+  }
+  if (a3 == 10)
+  {
+    maxZ_tr3 = *std::max_element(reading3, reading3 + 10);
+
+    if (maxZ_tr3 >= 5 && maxZ_tr3 < 25) // so the sensor reads the magnets only when they are right above the sensor
+    {
+      train1++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a3 = 0;      // reset the counter for the next train
+    }
+    else if (maxZ_tr3 < 5) // so the sensor reads the magnets only when they are right above the sensor
+    {
+      train2++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a3 = 0;      // reset the counter for the next train
+    }
+    else if (maxZ_tr3 >= 25)
+    {
+      train3++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a3 = 0;      // reset the counter for the next train
+    }
+  }
+}
+
+void detectTrain4()
+{
+  if (a4 < 10)
+  {
+    reading4[a4] = z_values[4]; // store the z value in the array
+
+    a4++;
+  }
+  if (a4 == 10)
+  {
+    maxZ_tr4 = *std::max_element(reading4, reading4 + 10);
+
+    if (maxZ_tr4 >= 5 && maxZ_tr4 < 25) // so the sensor reads the magnets only when they are right above the sensor
+    {
+      train1++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a4 = 0;      // reset the counter for the next train
+    }
+    else if (maxZ_tr4 < 5) // so the sensor reads the magnets only when they are right above the sensor
+    {
+      train2++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a4 = 0;      // reset the counter for the next train
+    }
+    else if (maxZ_tr4 >= 25)
+    {
+      train3++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a4 = 0;      // reset the counter for the next train
+    }
+  }
+}
+
+void detectTrain5()
+{
+  if (a5 < 10)
+  {
+    reading5[a5] = z_values[5]; // store the z value in the array
+
+    a5++;
+  }
+  if (a5 == 10)
+  {
+    maxZ_tr5 = *std::max_element(reading5, reading5 + 10);
+
+    if (maxZ_tr5 >= 5 && maxZ_tr5 < 25) // so the sensor reads the magnets only when they are right above the sensor
+    {
+      train1++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a5 = 0;      // reset the counter for the next train
+    }
+    else if (maxZ_tr5 < 5) // so the sensor reads the magnets only when they are right above the sensor
+    {
+      train2++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a5 = 0;      // reset the counter for the next train
+    }
+    else if (maxZ_tr5 >= 25)
+    {
+      train3++;
+      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      a5 = 0;      // reset the counter for the next train
+    }
+  }
+}
+#pragma endregion
+
 void testbench()
 {
   if (magX > threshold)
@@ -334,13 +584,5 @@ void testbench()
   if (magZ > threshold)
   {
     z = magZ;
-  }
-}
-
-void coupling_filter()
-{
-  if (flag == 1)
-  {
-    delay(2000); // wait for 2 seconds to allow the train to pass
   }
 }
