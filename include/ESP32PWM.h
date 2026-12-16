@@ -49,7 +49,7 @@
 
 // MCPWM support for ESP32S3
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
-#include "driver/mcpwm.h"
+#include "mcpwm.h"
 #define MCPWM_NUM_UNITS 2
 #define MCPWM_NUM_TIMERS_PER_UNIT 3
 #define MCPWM_NUM_OPERATORS_PER_TIMER 2
