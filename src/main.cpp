@@ -7,8 +7,8 @@
 #include <stdio.h>
 #include <algorithm>
 
-#define SDA_PIN 11
-#define SCL_PIN 10
+#define SDA_PIN 25
+#define SCL_PIN 26
 
 // ---------------------------MQTT-------------------------------------
 #pragma region MQTT-Variables
@@ -93,7 +93,7 @@ void detectTrain5();
 #pragma endregion
 
 // -------------------------------MQTT START------------------------------------------
-#pragma region MQTT-Functions
+/*#pragma region MQTT-Functions
 void InitWifi()
 {
   constexpr const char *ssid = "OpenWrt";
@@ -221,7 +221,7 @@ void serviceMqtt()
     Serial.println("Failed to publish MQTT online status!");
   }
 }
-#pragma endregion
+#pragma endregion*/
 // ------------------------------------MQTT END---------------------------------
 
 void setup()
@@ -233,8 +233,8 @@ void setup()
     delay(10);
   }
 
-  Wire.setPins(SDA_PIN, SCL_PIN); // ESP32 users, use setPins(sda, scl) if customised, *before* passing Wire to the library (the line below).
-  I2CMux.begin(Wire);             // Wire instance is passed to the library
+  // Wire.setPins(SDA_PIN, SCL_PIN); // ESP32 users, use setPins(sda, scl) if customised, *before* passing Wire to the library (the line below).
+  I2CMux.begin(Wire); // Wire instance is passed to the library
 
   I2CMux.closeAll(); // Set a base state which we know (also the default state on power on)
 
@@ -250,12 +250,16 @@ void setup()
     }
     else
     {
-      Serial.printf("Failed to find TMAG5273 on channel %u!\n", ch);
+      for (int i = 0; i < 5; i++)
+      {
+        Serial.printf("Failed to find TMAG5273 on channel %u!\n", ch);
+        delay(1000);
+      }
     }
   }
   I2CMux.closeAll();
 
-  InitWifi();
+  // InitWifi();
   sensorTestStartMs = millis();
 
   // turnoutServo.setPeriodHertz(50);
@@ -271,7 +275,7 @@ void loop()
 
   // Ensure channel 0 is open before reading
   I2CMux.closeAll();
-  I2CMux.openChannel(0);
+  // I2CMux.openChannel(0);
 
   // Loop through channels 0 to 5 and store each Z value in z_values[x]
   for (uint8_t x = 0; x < 6; x++)
@@ -285,9 +289,11 @@ void loop()
     z_values[x] = magZ; // store the z value in the array
   }
 
+  Serial.printf("Z values: %.3f, %.3f, %.3f, %.3f, %.3f, %.3f\n", z_values[0], z_values[1], z_values[2], z_values[3], z_values[4], z_values[5]);
+
   I2CMux.closeAll(); // Close all
 
-  const bool sensorState0 = (z_values[0] > threshold);
+  /*const bool sensorState0 = (z_values[0] > threshold);
   const bool sensorState1 = (z_values[1] > threshold);
   const bool sensorState2 = (z_values[2] > threshold);
   const bool sensorState3 = (z_values[3] > threshold);
@@ -326,7 +332,7 @@ void loop()
 
   Serial.printf("Tr1: %d, Tr2: %d, Tr3: %d\n", train1, train2, train3);
 
-  coupling_filter();
+  coupling_filter();*/
 
   // high_pass_filter();
 
