@@ -1,7 +1,8 @@
 #include <Wire.h>
 #include "SparkFun_TMAG5273_Arduino_Library.h"
 
-extern "C" {
+extern "C"
+{
 #include "driver_pca9548a.h"
 }
 
@@ -19,15 +20,19 @@ uint8_t gpio_write_ok(uint8_t level) { return 0; }
 void delay_ms_fn(uint32_t ms) { delay(ms); }
 void print_fn(const char *const fmt, ...) {}
 
-uint8_t iic_write_cmd(uint8_t addr, uint8_t *buf, uint16_t len) {
+uint8_t iic_write_cmd(uint8_t addr, uint8_t *buf, uint16_t len)
+{
   Wire.beginTransmission(addr >> 1); // Shift 0xE0 -> 0x70 for Arduino Wire
   Wire.write(buf, len);
   return (Wire.endTransmission() == 0) ? 0 : 1;
 }
 
-uint8_t iic_read_cmd(uint8_t addr, uint8_t *buf, uint16_t len) {
-  if (Wire.requestFrom((uint8_t)(addr >> 1), (uint8_t)len) != len) return 1;
-  for (uint16_t i = 0; i < len; i++) buf[i] = Wire.read();
+uint8_t iic_read_cmd(uint8_t addr, uint8_t *buf, uint16_t len)
+{
+  if (Wire.requestFrom((uint8_t)(addr >> 1), (uint8_t)len) != len)
+    return 1;
+  for (uint16_t i = 0; i < len; i++)
+    buf[i] = Wire.read();
   return 0;
 }
 
@@ -35,13 +40,16 @@ uint8_t iic_reg_rw(uint8_t addr, uint8_t reg, uint8_t *buf, uint16_t len) { retu
 uint8_t iic_reg16_rw(uint8_t addr, uint16_t reg, uint8_t *buf, uint16_t len) { return 0; }
 
 // Helper to switch to a single channel
-void selectChannel(pca9548a_channel_t target) {
-  for (int ch = 0; ch < 8; ch++) {
+void selectChannel(pca9548a_channel_t target)
+{
+  for (int ch = 0; ch < 8; ch++)
+  {
     pca9548a_set_channel(&mux, (pca9548a_channel_t)ch, (ch == target) ? PCA9548A_BOOL_TRUE : PCA9548A_BOOL_FALSE);
   }
 }
 
-void setup() {
+void setup()
+{
   Serial.begin(115200);
   Wire.begin(SDA_PIN, SCL_PIN);
 
@@ -63,20 +71,25 @@ void setup() {
 
   // 2. Initialize Multiplexer (Change A000 if A0/A1/A2 pins are tied high)
   pca9548a_set_addr_pin(&mux, PCA9548A_ADDRESS_A000);
-  if (pca9548a_init(&mux) != 0) {
+  if (pca9548a_init(&mux) != 0)
+  {
     Serial.println("PCA9548A init failed!");
-    while (1) delay(100);
+    while (1)
+      delay(100);
   }
 
   // 3. Initialize Sensors on Channels 2 and 3
   selectChannel(PCA9548A_CHANNEL_2);
-  if (sensor.begin(i2cAddress, Wire) == 1) Serial.println("Channel 2 ready!");
+  if (sensor.begin(i2cAddress, Wire) == 1)
+    Serial.println("Channel 2 ready!");
 
   selectChannel(PCA9548A_CHANNEL_3);
-  if (sensor.begin(i2cAddress, Wire) == 1) Serial.println("Channel 3 ready!");
+  if (sensor.begin(i2cAddress, Wire) == 1)
+    Serial.println("Channel 3 ready!");
 }
 
-void loop() {
+void loop()
+{
   selectChannel(PCA9548A_CHANNEL_2);
   z_values[2] = sensor.getZData();
 
