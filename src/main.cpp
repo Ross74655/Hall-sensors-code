@@ -499,18 +499,18 @@ void detectTrainSmart(const int sensorID)
   float* max_tr_arr[] = {&maxZ_tr0, &maxZ_tr1, &maxZ_tr2, &maxZ_tr3, &maxZ_tr4, &maxZ_tr5};
   float* reading_arr[] = {reading0, reading1, reading2, reading3, reading4, reading5};
 
-  if (*a_arr[sensorID] < 10)
+  if (*a_arr[sensorID] < 5)
   {
     reading_arr[sensorID][*a_arr[sensorID]] = z_values[sensorID]; // store the z value in the array
 
     (*a_arr[sensorID])++;
   }
 
-  if (*a_arr[sensorID] == 10)
+  if (*a_arr[sensorID] == 5)
   {
     *max_tr_arr[sensorID] = *std::max_element(reading_arr[sensorID], reading_arr[sensorID] + 10);
 
-    if (*max_tr_arr[sensorID] >= 5 && *max_tr_arr[sensorID] < 25) // so the sensor reads the magnets only when they are right above the sensor
+    if (*max_tr_arr[sensorID] >= 0.69 && *max_tr_arr[sensorID] < 2.5) // so the sensor reads the magnets only when they are right above the sensor
     {
       publishSensorState(AvailableSensor[sensorID].ID, AvailableSensor[sensorID].Address, true, 0);
       train1++;
