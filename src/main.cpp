@@ -9,7 +9,8 @@
 #include <algorithm>
 
 
-
+#define SDA_PIN 26
+#define SCL_PIN 25
 
 #pragma region Global-Variables
 TMAG5273 sensor; // Initialize hall-effect sensor
@@ -58,7 +59,7 @@ const int RIGHT_POSITION = 115;
 // ---------------------------MQTT-------------------------------------
 constexpr char MQTT_FEEDBACK_TOPIC[] = "rocrail/service/field";
 constexpr bool MQTT_COMMANDS_ENABLED = true;
-constexpr char MQTT_HOST[] = "TrainServer"; // needs to change for testing
+constexpr char MQTT_HOST[] = "10.183.102.163"; // needs to change for testing
 constexpr uint16_t MQTT_PORT = 1883;
 constexpr char MQTT_SERVO_TOPIC[] = "trainbridge/servo";
 constexpr char MQTT_ROCRAIL_TOPIC[] = "rocrail/service/command";
@@ -83,7 +84,17 @@ void detectTrain5();
 void detectTrainSmart(const int sensorID);
 #pragma endregion
 
+struct Switch
+{
+  String ID;
+  int GPIO_pin;
+};
 
+constexpr size_t AmountOfSwitches = 2;
+Switch AvailableSwitches[AmountOfSwitches] = {
+  Switch{"SW1", 23},
+  Switch{"SW2", 24}
+}
 
 
 /// @brief Moves the correct switch, as long as it can
@@ -92,6 +103,27 @@ void detectTrainSmart(const int sensorID);
 void SetSwitchValue(const String& id, bool state); // For the switches -------------------------------------------------------------------------------
 void SetSwitchValue(const String& id, bool state)
 {
+  return;
+
+  for (size_t i = 0; i < AmountOfSwitches; i++)
+  {
+    if(AvailableSwitches[i].ID == id)
+    {
+      // turn to state
+      if(state)
+      {
+        // Straight
+      }
+      else
+      {
+        // Turnout
+      } 
+      return;
+    }
+    /* code */
+  }
+  
+
   // Magic;
 }
 
