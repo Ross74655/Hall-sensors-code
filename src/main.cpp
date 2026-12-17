@@ -213,6 +213,8 @@ String getMqttAttribute(const String &xml, const char *name)
 
 void onMqttMessage(char *topic, byte *payload, unsigned int length)
 {
+  return;
+
   String message;
   message.reserve(length + 1);
   for (unsigned int i = 0; i < length; ++i)
@@ -439,7 +441,7 @@ void loop()
   */
 #pragma endregion
 
-  delay(10);
+  delay(2);
 }
 
 #pragma region Filtering-Functions
@@ -476,36 +478,37 @@ void detectTrainSmart(const int sensorID)
   float *max_tr_arr[] = {&maxZ_tr0, &maxZ_tr1, &maxZ_tr2, &maxZ_tr3, &maxZ_tr4, &maxZ_tr5};
   float *reading_arr[] = {reading0, reading1, reading2, reading3, reading4, reading5};
 
-  if (*a_arr[sensorID] < 5)
+  if (*a_arr[sensorID] < 4)
   {
     reading_arr[sensorID][*a_arr[sensorID]] = z_values[sensorID]; // store the z value in the array
 
     (*a_arr[sensorID])++;
+    Serial.printf("a: %d, a1: %d, a2: %d, a3: %d, a4: %d, a5: %d\n", a, a1, a2, a3, a4, a5);
   }
 
-  if (*a_arr[sensorID] == 5)
+  if (*a_arr[sensorID] == 4)
   {
-    *max_tr_arr[sensorID] = *std::max_element(reading_arr[sensorID], reading_arr[sensorID] + 10);
+    *max_tr_arr[sensorID] = *std::max_element(reading_arr[sensorID], reading_arr[sensorID] + 4);
 
-    if (*max_tr_arr[sensorID] >= 0.7 && *max_tr_arr[sensorID] < 2.5) // so the sensor reads the magnets only when they are right above the sensor
+    if (*max_tr_arr[sensorID] > 0.6 && *max_tr_arr[sensorID] < 3) // so the sensor reads the magnets only when they are right above the sensor
     {
       publishSensorState(AvailableSensor[sensorID].ID, AvailableSensor[sensorID].Address, true, 0);
-      Serial.printf("Train 1 crossed sensor %d", sensorID);
-      delay(2500);          // wait for 2.5 seconds to allow the train to pass
+      Serial.printf("Train 1 crossed sensor %d\n", sensorID);
+      delay(1000);          // wait for 2.5 seconds to allow the train to pass
       *a_arr[sensorID] = 0; // reset the counter for the next train
     }
     else if (*max_tr_arr[sensorID] < 5) // so the sensor reads the magnets only when they are right above the sensor
     {
       publishSensorState(AvailableSensor[sensorID].ID, AvailableSensor[sensorID].Address, true, 1);
-      Serial.printf("Train 2 crossed sensor %d", sensorID);
-      delay(2500);          // wait for 2.5 seconds to allow the train to pass
+      Serial.printf("Train 2 crossed sensor %d\n", sensorID);
+      delay(1000);          // wait for 2.5 seconds to allow the train to pass
       *a_arr[sensorID] = 0; // reset the counter for the next train
     }
     else if (*max_tr_arr[sensorID] >= 25)
     {
       publishSensorState(AvailableSensor[sensorID].ID, AvailableSensor[sensorID].Address, true, 2);
-      Serial.printf("Train 3 crossed sensor %d", sensorID);
-      delay(2500);          // wait for 2.5 seconds to allow the train to pass
+      Serial.printf("Train 3 crossed sensor %d\n", sensorID);
+      delay(1000);          // wait for 2.5 seconds to allow the train to pass
       *a_arr[sensorID] = 0; // reset the counter for the next train
     }
     else
@@ -513,7 +516,7 @@ void detectTrainSmart(const int sensorID)
       publishSensorState(AvailableSensor[sensorID].ID, AvailableSensor[sensorID].Address, false, 0);
       publishSensorState(AvailableSensor[sensorID].ID, AvailableSensor[sensorID].Address, false, 1);
       publishSensorState(AvailableSensor[sensorID].ID, AvailableSensor[sensorID].Address, false, 2);
-      delay(2500); // wait for 2.5 seconds to allow the train to pass
+      // delay(2500); // wait for 2.5 seconds to allow the train to pass
     }
   }
 }
