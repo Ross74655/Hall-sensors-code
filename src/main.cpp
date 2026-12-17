@@ -8,7 +8,6 @@
 #include <stdio.h>
 #include <algorithm>
 
-
 #define SDA_PIN 26
 #define SCL_PIN 25
 
@@ -54,8 +53,6 @@ const int LEFT_POSITION = 100;
 const int RIGHT_POSITION = 115;
 #pragma endregion
 
-
-
 // ---------------------------MQTT-------------------------------------
 constexpr char MQTT_FEEDBACK_TOPIC[] = "rocrail/service/field";
 constexpr bool MQTT_COMMANDS_ENABLED = true;
@@ -64,12 +61,10 @@ constexpr uint16_t MQTT_PORT = 1883;
 constexpr char MQTT_SERVO_TOPIC[] = "trainbridge/servo";
 constexpr char MQTT_ROCRAIL_TOPIC[] = "rocrail/service/command";
 
-
 WiFiClient mqttWifiClient;
 PubSubClient mqtt(mqttWifiClient);
 unsigned long lastMqttTry = 0;
 // -----------------------------MQTT end --------------------------
-
 
 #pragma region Function-Prototypes
 void high_pass_filter();
@@ -92,37 +87,34 @@ struct Switch
 
 constexpr size_t AmountOfSwitches = 2;
 Switch AvailableSwitches[AmountOfSwitches] = {
-  Switch{"SW1", 23},
-  Switch{"SW2", 24}
-}
-
+    Switch{"SW1", 23},
+    Switch{"SW2", 24}}
 
 /// @brief Moves the correct switch, as long as it can
 /// @param id - SW1, SW2 etc - COMPARE WITH WHAT IS VALID FOR THIS LAYOUT, IF INVALID DON'T DO A THING
-/// @param state - true/false = left/right - if it is alreaady right and you get right command, do nothing 
-void SetSwitchValue(const String& id, bool state); // For the switches -------------------------------------------------------------------------------
-void SetSwitchValue(const String& id, bool state)
+/// @param state - true/false = left/right - if it is alreaady right and you get right command, do nothing
+void SetSwitchValue(const String &id, bool state); // For the switches -------------------------------------------------------------------------------
+void SetSwitchValue(const String &id, bool state)
 {
   return;
 
   for (size_t i = 0; i < AmountOfSwitches; i++)
   {
-    if(AvailableSwitches[i].ID == id)
+    if (AvailableSwitches[i].ID == id)
     {
       // turn to state
-      if(state)
+      if (state)
       {
         // Straight
       }
       else
       {
         // Turnout
-      } 
+      }
       return;
     }
     /* code */
   }
-  
 
   // Magic;
 }
@@ -134,7 +126,7 @@ void SetSwitchValue(const String& id, bool state)
 /// @param state - true for train is on, false for train is no longer on
 /// @param trainId - which train is it?
 /// @param trainAdress - if ID is S1 - address is 1, if it is S2 - it is 2
-void publishSensorState(const String& id, int sensorAddress, bool state, int trainId)
+void publishSensorState(const String &id, int sensorAddress, bool state, int trainId)
 {
   if (!mqtt.connected())
   {
@@ -150,12 +142,11 @@ void publishSensorState(const String& id, int sensorAddress, bool state, int tra
   }
 }
 
-
 struct Sensor
 {
   String ID = "SX";
   int Address = 0;
-}; 
+};
 // ----------------------------------------  CHANGE THOSE TO VALID   --------------------------------------------
 Sensor AvailableSensor[] = {
     Sensor{"S1", 1},
@@ -163,9 +154,7 @@ Sensor AvailableSensor[] = {
     Sensor{"S3", 3},
     Sensor{"S4", 4},
     Sensor{"S5", 5},
-    Sensor{"S6", 6}
-};
-
+    Sensor{"S6", 6}};
 
 // -------------------------------MQTT START------------------------------------------
 #pragma region MQTT-Functions
@@ -276,7 +265,6 @@ void onMqttMessage(char *topic, byte *payload, unsigned int length)
   }
 }
 
-
 void serviceMqtt()
 {
   if (mqtt.connected())
@@ -373,7 +361,6 @@ void setup()
   I2CMux.closeAll();
 
   sensorTestStartMs = millis();
-
 }
 
 void loop()
@@ -402,7 +389,6 @@ void loop()
 
   I2CMux.closeAll(); // Close all
 
-
   const bool sensorState0 = (z_values[0] > threshold);
   const bool sensorState1 = (z_values[1] > threshold);
   const bool sensorState2 = (z_values[2] > threshold);
@@ -410,17 +396,16 @@ void loop()
   const bool sensorState4 = (z_values[4] > threshold);
   const bool sensorState5 = (z_values[5] > threshold);
 
-
 #pragma region InLoop-Sensor-States
 
-const bool sensorStates[] = {sensorState0, sensorState1, sensorState2, sensorState3, sensorState4, sensorState5};
-for (size_t i = 0; i < 6; i++)
-{
-  if(sensorStates[i])
+  const bool sensorStates[] = {sensorState0, sensorState1, sensorState2, sensorState3, sensorState4, sensorState5};
+  for (size_t i = 0; i < 6; i++)
   {
-    detectTrainSmart(i);
+    if (sensorStates[i])
+    {
+      detectTrainSmart(i);
+    }
   }
-}
 
 /*
   NOTE: Smart Train Detect does the same thing (hopefully)
@@ -452,15 +437,6 @@ for (size_t i = 0; i < 6; i++)
   }
   */
 #pragma endregion
-
-  Serial.printf("Tr1: %d, Tr2: %d, Tr3: %d\n", train1, train2, train3);
-
-  coupling_filter();
-
-  high_pass_filter();
-
- Serial.printf("Number of trains: %d\n", a);
- Serial.printf("Z values %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f, %.3f\n", z_values[0], z_values[1], z_values[2], z_values[3], z_values[4], z_values[5], z_values[6], z_values[7], z_values[8], z_values[9]);
 
   delay(10);
 }
@@ -495,9 +471,9 @@ void coupling_filter()
 
 void detectTrainSmart(const int sensorID)
 {
-  int* a_arr[] = {&a, &a1, &a2, &a3, &a4, &a5};
-  float* max_tr_arr[] = {&maxZ_tr0, &maxZ_tr1, &maxZ_tr2, &maxZ_tr3, &maxZ_tr4, &maxZ_tr5};
-  float* reading_arr[] = {reading0, reading1, reading2, reading3, reading4, reading5};
+  int *a_arr[] = {&a, &a1, &a2, &a3, &a4, &a5};
+  float *max_tr_arr[] = {&maxZ_tr0, &maxZ_tr1, &maxZ_tr2, &maxZ_tr3, &maxZ_tr4, &maxZ_tr5};
+  float *reading_arr[] = {reading0, reading1, reading2, reading3, reading4, reading5};
 
   if (*a_arr[sensorID] < 5)
   {
@@ -514,23 +490,24 @@ void detectTrainSmart(const int sensorID)
     {
       publishSensorState(AvailableSensor[sensorID].ID, AvailableSensor[sensorID].Address, true, 0);
       train1++;
-      delay(2500); // wait for 2.5 seconds to allow the train to pass
-      *a_arr[sensorID] = 0;       // reset the counter for the next train
+      delay(2500);          // wait for 2.5 seconds to allow the train to pass
+      *a_arr[sensorID] = 0; // reset the counter for the next train
     }
     else if (*max_tr_arr[sensorID] < 5) // so the sensor reads the magnets only when they are right above the sensor
     {
       publishSensorState(AvailableSensor[sensorID].ID, AvailableSensor[sensorID].Address, true, 1);
       train2++;
-      delay(2500); // wait for 2.5 seconds to allow the train to pass
-      *a_arr[sensorID] = 0;       // reset the counter for the next train
+      delay(2500);          // wait for 2.5 seconds to allow the train to pass
+      *a_arr[sensorID] = 0; // reset the counter for the next train
     }
     else if (*max_tr_arr[sensorID] >= 25)
     {
       publishSensorState(AvailableSensor[sensorID].ID, AvailableSensor[sensorID].Address, true, 2);
       train3++;
-      delay(2500); // wait for 2.5 seconds to allow the train to pass
-      *a_arr[sensorID] = 0;       // reset the counter for the next train
-    }else
+      delay(2500);          // wait for 2.5 seconds to allow the train to pass
+      *a_arr[sensorID] = 0; // reset the counter for the next train
+    }
+    else
     {
       publishSensorState(AvailableSensor[sensorID].ID, AvailableSensor[sensorID].Address, false, 0);
       publishSensorState(AvailableSensor[sensorID].ID, AvailableSensor[sensorID].Address, false, 1);
@@ -573,7 +550,8 @@ void detectTrain()
       train3++;
       delay(2500); // wait for 2.5 seconds to allow the train to pass
       a = 0;       // reset the counter for the next train
-    }else
+    }
+    else
     {
       publishSensorState(AvailableSensor[0].ID, AvailableSensor[0].Address, false, 0);
       publishSensorState(AvailableSensor[0].ID, AvailableSensor[0].Address, false, 1);
